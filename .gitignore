@@ -1,9 +1,14 @@
-node_modules/
-dist/
-*.local
-.DS_Store
-training/data/
-training/node_modules/
-*.parquet
-client/public/wasm/
-training/extract.log
+node_modules/
+dist/
+*.local
+.DS_Store
+training/data/
+training/node_modules/
+*.parquet
+client/public/wasm/
+training/extract.log
+
+# local artifacts
+*.tsbuildinfo
+.env*.local
+npm-debug.log*

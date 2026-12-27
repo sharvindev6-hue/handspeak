@@ -11,7 +11,7 @@ canvas.width = 1560; canvas.height = Math.round(1560 * H / W);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setSize(canvas.width, canvas.height, false);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0a0e14);
+scene.background = new THREE.Color(0xf7f4ef);
 const cam = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, 0.1, 50);
 cam.position.set(0, 0, 10);
 cam.lookAt(0, 0, 0);
@@ -19,7 +19,7 @@ scene.add(new THREE.AmbientLight(0xaabbcc, 1.1));
 const key = new THREE.DirectionalLight(0xffffff, 1.8);
 key.position.set(2, 3, 6);
 scene.add(key);
-const rim = new THREE.DirectionalLight(0x35e0ff, 0.7);
+const rim = new THREE.DirectionalLight(0xffffff, 0.7);
 rim.position.set(-3, -1, 4);
 scene.add(rim);
 

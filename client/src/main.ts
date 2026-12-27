@@ -252,7 +252,7 @@ function signIt(text: string) {
   avatar.signText(clean, {
     onLetter: (l) => { caption.textContent = `fingerspelling: ${l}`; },
     onWord: (w) => { caption.textContent = `signing: ${w}`; },
-    onDone: () => { caption.textContent = 'Ready. Type or speak — I\'ll sign it back.'; },
+    onDone: () => { caption.textContent = 'Type something — I\'ll sign it.'; },
   });
 }
 $('btn-sign-it').addEventListener('click', () => { signIt(textInput.value); textInput.value = ''; });

@@ -5,7 +5,10 @@
  */
 
 let voiceEnabled = true;
-export function setVoiceEnabled(on: boolean) { voiceEnabled = on; }
+export function setVoiceEnabled(on: boolean) {
+  voiceEnabled = on;
+  if (!on) window.speechSynthesis?.cancel();
+}
 export function isVoiceEnabled() { return voiceEnabled; }
 
 export function speak(text: string) {
@@ -16,7 +19,6 @@ export function speak(text: string) {
   if (en) u.voice = en;
   u.rate = 0.95;
   u.pitch = 1;
-  speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
 
@@ -24,7 +26,7 @@ export interface ListenHandle { stop: () => void }
 
 export function startListening(
   onText: (text: string, final: boolean) => void,
-  onEnd: () => void,
+  onEnd: (error?: string) => void,
 ): ListenHandle | null {
   const W = window as unknown as Record<string, unknown>;
   const SR = (W.SpeechRecognition ?? W.webkitSpeechRecognition) as (new () => SpeechRecognitionLike) | undefined;
@@ -43,8 +45,12 @@ export function startListening(
     if (final) onText(final.trim(), true);
     else if (interim) onText(interim.trim(), false);
   };
-  rec.onend = () => onEnd();
-  rec.onerror = () => onEnd();
+  const finish = (error?: string) => {
+    rec.onend = rec.onerror = rec.onresult = null;
+    onEnd(error);
+  };
+  rec.onend = () => finish();
+  rec.onerror = e => finish(e.error);
   try { rec.start(); } catch { return null; }
   return { stop: () => { try { rec.stop(); } catch { /* already stopped */ } } };
 }
@@ -53,7 +59,7 @@ interface SpeechRecognitionLike {
   lang: string; continuous: boolean; interimResults: boolean;
   onresult: ((e: SpeechRecognitionEventLike) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
   start(): void; stop(): void;
 }
 interface SpeechRecognitionEventLike {

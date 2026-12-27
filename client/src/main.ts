@@ -12,6 +12,7 @@ import { normalizeHand, VECTOR_LEN } from './normalize';
 import { loadClassifier, predict, classifierReady, type Prediction } from './classifier';
 import { Speller } from './spell';
 import { Avatar } from './avatar';
+import { SigningQueue, signWords } from './signing';
 import { KNOWN_WORDS } from './signs';
 import { speak, setVoiceEnabled, isVoiceEnabled, startListening, type ListenHandle } from './speech';
 
@@ -48,10 +49,20 @@ let raf = 0;
 let lastLandmarks: { x: number; y: number; z: number }[][] = [];
 let lastPred: Prediction | null = null;
 let lastFrame = performance.now();
-let avatar: Avatar;
+let avatar: Avatar | undefined;
+let signing: SigningQueue | undefined;
 let listenHandle: ListenHandle | null = null;
 
 let letterCount = 0, wordCount = 0;
+function sendReply(text: string) {
+  addBubble('sign', text);
+  wordCount += text.split(/\s+/).length;
+  $('tele-words').textContent = String(wordCount);
+  speak(text);
+}
+for (const button of $('replies').querySelectorAll('button')) {
+  button.addEventListener('click', () => sendReply(button.textContent!.trim()));
+}
 const speller = new Speller({
   onLetter: () => {
     renderTiles(speller.state.word);
@@ -60,10 +71,7 @@ const speller = new Speller({
   },
   onWord: (w) => {
     renderTiles('');
-    addBubble('sign', w);
-    speak(w);
-    wordCount++;
-    $('tele-words').textContent = String(wordCount);
+    sendReply(w);
   },
 });
 
@@ -79,23 +87,24 @@ function setStatus(text: string, cls: 'loading' | 'ready' | 'error') {
   statusEl.className = `status ${cls}`;
 }
 
-function addBubble(kind: 'sign' | 'voice' | 'system', text: string) {
+const emptyChat = $('empty-chat');
+function addBubble(kind: 'sign' | 'voice', text: string) {
+  emptyChat.remove();
   const div = document.createElement('div');
   div.className = `bubble ${kind}`;
-  if (kind !== 'system') {
-    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    icon.setAttribute('class', 'ic');
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', kind === 'sign' ? '#i-hand' : '#i-sound');
-    icon.appendChild(use);
-    div.appendChild(icon);
-  }
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('class', 'ic');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', kind === 'sign' ? '#i-hand' : '#i-sound');
+  icon.appendChild(use);
+  div.appendChild(icon);
   const body = document.createElement('span');
   body.className = 'b-text';
   body.textContent = text;
   const meta = document.createElement('span');
   meta.className = 'meta';
-  meta.textContent = new Date().toLocaleTimeString();
+  meta.textContent = (kind === 'sign' ? 'Signer' : 'Speaker') + ' · ' +
+    new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   body.appendChild(meta);
   div.appendChild(body);
   transcript.appendChild(div);
@@ -143,19 +152,51 @@ function predictFromLandmarks(): Prediction | null {
 // ---------- image mode ----------
 function sizeOverlay(w: number, h: number) { overlay.width = w; overlay.height = h; }
 
-async function enterImageMode() {
+const guide = $('input-guide');
+const cameraButton = $<HTMLButtonElement>('btn-camera');
+const imageButton = $<HTMLButtonElement>('btn-image');
+const sample = `${BASE}test/hand-sample.jpg`;
+let requestId = 0;
+function setLoading(loading: boolean) {
+  cameraButton.disabled = loading || mode === 'camera';
+  imageButton.disabled = loading;
+  $<HTMLButtonElement>('btn-upload').disabled = loading || mode === 'camera';
+  $<HTMLButtonElement>('btn-test').disabled = loading || mode === 'camera';
+}
+function clearDetection() {
+  lastPred = null;
+  lastLandmarks = [];
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  speller.resetTracking();
+  updateHUD();
+}
+async function enterImageMode(message?: string) {
+  requestId++;
   mode = 'image';
   stopCamera();
+  clearDetection();
+  setLoading(true);
+  guide.textContent = message ?? 'Image · add a letter, then send';
   $('btn-image').classList.add('active');
   $('btn-camera').classList.remove('active');
   stage.classList.remove('mirrored');
   video.hidden = true;
   setStatus('Loading vision model', 'loading');
-  await initHands('IMAGE');
-  setStatus('Live · image', 'ready');
-  if (!image.hidden && image.complete) runImage();
+  try {
+    await initHands('IMAGE');
+    setStatus('Image mode', 'ready');
+    if (image.complete && image.naturalWidth) runImage();
+    else loadImageSrc(sample);
+  } catch {
+    setStatus('Tracking unavailable', 'error');
+    hint.hidden = false;
+    hint.textContent = 'Try Image again or use Quick replies below.';
+  } finally {
+    setLoading(false);
+  }
 }
 function runImage() {
+  image.hidden = false;
   sizeOverlay(image.naturalWidth, image.naturalHeight);
   const result = detectImage(image);
   lastLandmarks = result.landmarks;
@@ -165,15 +206,29 @@ function runImage() {
   updateHUD();
 }
 function loadImageSrc(src: string) {
-  image.onload = () => { image.hidden = false; runImage(); };
+  clearDetection();
+  if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
+  image.onload = () => { if (mode === 'image') runImage(); };
+  image.onerror = () => {
+    if (mode !== 'image') return;
+    image.hidden = true;
+    hint.hidden = false;
+    hint.textContent = 'Could not open this image. Try another photo.';
+  };
   image.src = src;
 }
 $('btn-upload').addEventListener('click', () => $('file-input').click());
 $('file-input').addEventListener('change', (e) => {
   const f = (e.target as HTMLInputElement).files?.[0];
-  if (f) loadImageSrc(URL.createObjectURL(f));
+  if (f && mode === 'image') {
+    guide.textContent = 'Photo · add a letter, then send';
+    loadImageSrc(URL.createObjectURL(f));
+  }
 });
-$('btn-test').addEventListener('click', () => loadImageSrc(`${BASE}test/hand-sample.jpg`));
+$('btn-test').addEventListener('click', () => {
+  guide.textContent = 'Sample hand · add a letter, then send';
+  loadImageSrc(sample);
+});
 $('btn-image').addEventListener('click', () => void enterImageMode());
 
 // ---------- camera mode ----------
@@ -181,9 +236,15 @@ function stopCamera() {
   cancelAnimationFrame(raf);
   stream?.getTracks().forEach(t => t.stop());
   stream = null;
+  video.srcObject = null;
+  recording = false;
 }
 async function enterCameraMode() {
+  const id = ++requestId;
   mode = 'camera';
+  clearDetection();
+  setLoading(false);
+  guide.textContent = 'Allow camera access or choose Image to cancel';
   $('btn-camera').classList.add('active');
   $('btn-image').classList.remove('active');
   stage.classList.add('mirrored');
@@ -191,20 +252,29 @@ async function enterCameraMode() {
   hint.hidden = true;
   setStatus('Starting camera', 'loading');
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    const acquired = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    if (id !== requestId) {
+      acquired.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = acquired;
+    video.srcObject = stream;
+    video.hidden = false;
+    await video.play();
+    if (id !== requestId) return;
+    setLoading(true);
+    await initHands('VIDEO');
   } catch (err) {
-    setStatus('Camera unavailable', 'error');
-    hint.hidden = false;
-    hint.textContent = `Camera error: ${(err as Error).name}. Use image mode instead.`;
-    mode = 'image';
-    $('btn-image').classList.add('active');
-    $('btn-camera').classList.remove('active');
+    if (id === requestId) await enterImageMode((err as Error).name === 'NotAllowedError'
+      ? 'Camera blocked. Allow access in site settings or use Quick replies.'
+      : 'Camera unavailable. Try an image or Quick replies.');
     return;
   }
-  video.srcObject = stream;
-  video.hidden = false;
-  await video.play();
-  await initHands('VIDEO');
+  setLoading(false);
+  guide.textContent = 'Hold each letter steady · lower your hand to send';
+  stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+    if (id === requestId) void enterImageMode('Camera disconnected. Try Camera again or use Quick replies.');
+  });
   setStatus('Live · camera', 'ready');
   sizeOverlay(video.videoWidth, video.videoHeight);
   lastFrame = performance.now();
@@ -243,44 +313,73 @@ $('btn-commit-word').addEventListener('click', () => { speller.commitWord(); upd
 $('btn-backspace').addEventListener('click', () => { speller.backspace(); updateHUD(); });
 
 // ---------- avatar / output side ----------
+const feedback = $('composer-feedback');
+const stopButton = $('btn-stop');
+stopButton.addEventListener('click', () => signing?.stop());
 function signIt(text: string) {
   const clean = text.trim();
   if (!clean) return;
-  if (avatar.busy) { caption.textContent = 'still signing — one moment…'; return; }
   addBubble('voice', clean);
-  caption.textContent = `signing “${clean}”…`;
-  avatar.signText(clean, {
-    onLetter: (l) => { caption.textContent = `fingerspelling: ${l}`; },
-    onWord: (w) => { caption.textContent = `signing: ${w}`; },
-    onDone: () => { caption.textContent = 'Ready. Type or speak — I\'ll sign it back.'; },
-  });
+  feedback.textContent = !signing ? 'Interpreter unavailable. Message sent as text.'
+    : !signWords(clean).length ? 'Sent as text. The interpreter signs A–Z only.'
+    : /[0-9]/.test(clean) ? 'Numbers appear in the conversation but aren’t signed.' : '';
+  signing?.enqueue(clean);
 }
 $('btn-sign-it').addEventListener('click', () => { signIt(textInput.value); textInput.value = ''; });
 textInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { signIt(textInput.value); textInput.value = ''; }
+  if (e.key === 'Enter' && !e.isComposing) { signIt(textInput.value); textInput.value = ''; }
 });
-$('btn-voice').addEventListener('click', () => {
+const voiceButton = $<HTMLButtonElement>('btn-voice');
+if (!window.speechSynthesis) {
+  setVoiceEnabled(false);
+  voiceButton.disabled = true;
+  voiceButton.classList.remove('active');
+  voiceButton.setAttribute('aria-pressed', 'false');
+  $('voice-state').textContent = 'Text only';
+}
+voiceButton.addEventListener('click', () => {
   setVoiceEnabled(!isVoiceEnabled());
-  $('btn-voice').classList.toggle('active', isVoiceEnabled());
+  voiceButton.classList.toggle('active', isVoiceEnabled());
+  voiceButton.setAttribute('aria-pressed', String(isVoiceEnabled()));
+  $('voice-state').textContent = isVoiceEnabled() ? 'Speech on' : 'Speech off';
 });
 $('btn-mic').addEventListener('click', () => {
   const btn = $('btn-mic');
-  if (listenHandle) { listenHandle.stop(); listenHandle = null; btn.classList.remove('listening'); return; }
+  if (listenHandle) { listenHandle.stop(); return; }
+  let received = false;
   listenHandle = startListening(
-    (text, final) => { textInput.value = text; if (final) { signIt(text); textInput.value = ''; } },
-    () => { btn.classList.remove('listening'); listenHandle = null; },
+    (text, final) => {
+      if (final) { received = true; signIt(text); }
+      else feedback.textContent = 'Listening: ' + text;
+    },
+    error => {
+      btn.classList.remove('listening');
+      btn.setAttribute('aria-pressed', 'false');
+      listenHandle = null;
+      if (!received) feedback.textContent = error === 'not-allowed'
+        ? 'Microphone blocked. Allow access in site settings or type instead.'
+        : 'No speech received. Try again or type a message.';
+    },
   );
-  if (listenHandle) btn.classList.add('listening');
-  else caption.textContent = 'speech recognition not supported here — type instead (Chrome supports mic)';
+  if (listenHandle) {
+    btn.classList.add('listening');
+    btn.setAttribute('aria-pressed', 'true');
+    feedback.textContent = 'Listening… Tap the microphone to stop.';
+  } else feedback.textContent = 'Speech recognition unavailable. Type a message instead.';
 });
 const quick = $('quick-words');
-for (const w of KNOWN_WORDS.filter(x => x !== 'THANKS').slice(0, 8)) {
+for (const w of KNOWN_WORDS) {
   const b = document.createElement('button');
   b.textContent = w;
   b.addEventListener('click', () => signIt(w));
   quick.appendChild(b);
 }
-$('btn-clear-transcript').addEventListener('click', () => { transcript.innerHTML = ''; });
+$('btn-clear-transcript').addEventListener('click', () => {
+  signing?.stop();
+  window.speechSynthesis?.cancel();
+  transcript.replaceChildren(emptyChat);
+  feedback.textContent = '';
+});
 
 // ---------- tabs ----------
 function showTab(which: 'conversation' | 'studio') {
@@ -288,7 +387,7 @@ function showTab(which: 'conversation' | 'studio') {
   $('view-studio').hidden = which !== 'studio';
   $('tab-conversation').classList.toggle('active', which === 'conversation');
   $('tab-studio').classList.toggle('active', which === 'studio');
-  if (which === 'conversation') avatar.resize();
+  if (which === 'conversation') avatar?.resize();
 }
 $('tab-conversation').addEventListener('click', () => showTab('conversation'));
 $('tab-studio').addEventListener('click', () => showTab('studio'));
@@ -350,26 +449,31 @@ $('btn-clear').addEventListener('click', () => { samples = []; persist(); flash(
 renderCounts();
 
 // ---------- boot ----------
-avatar = new Avatar($('avatar') as HTMLCanvasElement);
-window.addEventListener('resize', () => avatar.resize());
-new ResizeObserver(() => avatar.resize()).observe(document.querySelector('.robot-stage')!);
+try {
+  avatar = new Avatar($('avatar') as HTMLCanvasElement);
+  signing = new SigningQueue(avatar, {
+    onLetter: l => { caption.textContent = 'Fingerspelling: ' + l; },
+    onWord: w => { caption.textContent = 'Signing: ' + w; },
+  }, count => {
+    stopButton.hidden = count === 0;
+    stopButton.textContent = count > 1 ? `Stop signing · ${count - 1} queued` : 'Stop signing';
+    if (!count) caption.textContent = 'Ready. Type or speak to sign again.';
+  });
+  window.addEventListener('resize', () => avatar?.resize());
+  new ResizeObserver(() => avatar?.resize()).observe(document.querySelector('.robot-stage')!);
+} catch {
+  caption.textContent = '3D unavailable. Use text chat below.';
+}
 
 (async () => {
-  try {
-    await enterImageMode();
-    loadImageSrc(`${BASE}test/hand-sample.jpg`);
-  } catch (err) {
-    setStatus(`init failed: ${(err as Error).message}`, 'error');
-  }
+  setLoading(true);
   try {
     const m = await loadClassifier();
     $('model-info').innerHTML =
       `letters.json · val acc <b style="color:var(--accent2)">${((m.valAcc ?? 0) * 100).toFixed(1)}%</b>` +
       ` · top-2 ${((m.valTop2 ?? 0) * 100).toFixed(1)}%<br>MLP 63→128→64→26, trained from scratch (training/train.mjs)`;
-    setStatus('Live · image', 'ready');
-    if (!image.hidden && image.complete) runImage();
   } catch {
     $('model-info').textContent = 'classifier not trained yet — run training pipeline (see training/README.md)';
-    setStatus('Live · image', 'ready');
   }
+  await enterImageMode(classifierReady() ? 'Sample hand · add a letter, then send' : 'Letter recognition unavailable. Use Quick replies.');
 })();

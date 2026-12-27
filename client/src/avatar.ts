@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { ALPHABET, REST, ILY, type HandPose } from './poses';
 import { WORD_SIGNS, type WordKeyframe } from './signs';
+import { signWords } from './signing';
 
 const BODY = new THREE.MeshStandardMaterial({ color: 0x334152, roughness: 0.38, metalness: 0.55 });
 const DARK = new THREE.MeshStandardMaterial({ color: 0x18212e, roughness: 0.6, metalness: 0.3 });
@@ -119,7 +120,7 @@ export function lerpPose(a: HandPose, b: HandPose, t: number): HandPose {
   };
 }
 
-interface Step { pose: HandPose; pos: [number, number, number]; hold: number }
+interface Step { pose: HandPose; pos: [number, number, number]; hold: number; letter?: string; word?: string }
 
 export interface AvatarEvents {
   onLetter?: (letter: string) => void;
@@ -323,11 +324,12 @@ export class Avatar {
   }
 
   /** Queue a letter sequence (fingerspelling). */
-  signLetters(letters: string[], onLetter?: (l: string) => void) {
+  signLetters(letters: string[]) {
     for (const raw of letters) {
       const l = raw.toUpperCase();
       const pose = ALPHABET[l];
       if (!pose) continue;
+      const first = this.queue.length;
       if (l === 'J') {
         this.queue.push(
           { pose, pos: [0, 0.1, 0], hold: 160 },
@@ -345,13 +347,7 @@ export class Avatar {
       } else {
         this.queue.push({ pose, pos: [0, 0, 0], hold: 330 });
       }
-      if (onLetter) {
-        const idx = this.queue.length - 1;
-        const orig = this.queue[idx];
-        this.queue[idx] = { ...orig, hold: orig.hold };
-        // letter callback fired when step starts (handled in tick via marker)
-        (this.queue[idx] as Step & { letter?: string }).letter = l;
-      }
+      this.queue[first].letter = l;
     }
     this.queue.push({ pose: REST, pos: [0, 0, 0], hold: 260 });
     this.playing = true;
@@ -375,18 +371,17 @@ export class Avatar {
   signText(text: string, ev: AvatarEvents = {}) {
     this.events = ev;
     this.queue = [];
-    const words = text.toUpperCase().replace(/[^A-Z \-]/g, '').split(/\s+/).filter(Boolean);
+    const words = signWords(text);
+    if (!words.length) { this.stop(); ev.onDone?.(); return; }
     for (const w of words) {
       if (WORD_SIGNS[w]) {
         const track = WORD_SIGNS[w];
         const first = this.queue.length;
         for (const kf of track) this.queue.push({ pose: kf.pose, pos: kf.pos, hold: kf.hold });
-        (this.queue[first] as Step & { word?: string }).word = w;
+        this.queue[first].word = w;
       } else {
-        const first = this.queue.length;
         this.signLetters(w.split(''));
         this.queue.pop(); // remove trailing REST between words
-        (this.queue[first] as Step & { word?: string }).word = w;
       }
       this.queue.push({ pose: REST, pos: [0, 0, 0], hold: 420 });
     }

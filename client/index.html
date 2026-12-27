@@ -42,7 +42,7 @@
     <main id="view-conversation">
       <!-- INPUT STAGE -->
       <section class="stage-col">
-        <div class="channel-head"><h2><span class="ch-dot sign"></span>Sign channel</h2><span class="hint">hold a letter steady · pause to send</span></div>
+        <div class="channel-head"><h2><span class="ch-dot sign"></span>Sign to speech</h2><span id="input-guide" class="hint">Sample hand · add a letter, then send</span></div>
         <div class="viewport" id="stage">
           <video id="video" playsinline muted hidden></video>
           <img id="image" alt="Hand input" hidden />
@@ -85,6 +85,14 @@
             </div>
           </div>
         </div>
+        <div class="reply-head">
+          <h3>Quick replies</h3>
+          <button id="btn-voice" class="ghost voice active" aria-pressed="true" aria-label="Spoken output"><svg class="ic ic-on"><use href="#i-sound"/></svg><svg class="ic ic-off"><use href="#i-mute"/></svg><span id="voice-state">Speech on</span></button>
+        </div>
+        <div class="quick-words replies" id="replies" role="group" aria-label="Quick replies">
+          <button>Hello</button><button>Yes</button><button>No</button><button>Thank you</button>
+          <button>Please repeat that</button><button>One moment</button>
+        </div>
         <div class="telemetry">
           <div class="tele-card"><div class="tele-label">Letters locked</div><div class="tele-value signal" id="tele-letters">0</div></div>
           <div class="tele-card"><div class="tele-label">Words sent</div><div class="tele-value" id="tele-words">0</div></div>
@@ -94,7 +102,7 @@
 
       <!-- ROBOT STAGE -->
       <section class="robot-col">
-        <div class="channel-head"><h2><span class="ch-dot voice"></span>Voice channel</h2><span class="hint">type or speak — the interpreter signs back</span></div>
+        <div class="channel-head"><h2><span class="ch-dot voice"></span>Speech to sign</h2><span class="hint">Type or speak · unfamiliar words are fingerspelled</span></div>
         <div class="robot-stage">
           <div class="spotlight"></div>
           <canvas id="avatar"></canvas>
@@ -104,12 +112,16 @@
           </div>
         </div>
         <div class="composer">
-          <button id="btn-voice" class="icon-btn voice active" title="Toggle spoken output" aria-label="Toggle voice"><svg class="ic ic-on"><use href="#i-sound"/></svg><svg class="ic ic-off"><use href="#i-mute"/></svg></button>
           <input id="text-input" type="text" placeholder="Type something to sign…" autocomplete="off" aria-label="Text to sign" />
           <button id="btn-mic" class="icon-btn" title="Speak (Chrome)" aria-label="Speak"><svg class="ic"><use href="#i-mic"/></svg></button>
           <button id="btn-sign-it" class="send" aria-label="Sign it"><svg class="ic"><use href="#i-send"/></svg></button>
         </div>
-        <div class="quick-words" id="quick-words" aria-label="Quick signs"></div>
+        <div id="composer-feedback" role="status"></div>
+        <div class="reply-head">
+          <h3>Quick signs</h3>
+          <button class="ghost" id="btn-stop" hidden>Stop signing</button>
+        </div>
+        <div class="quick-words" id="quick-words" role="group" aria-label="Quick signs"></div>
       </section>
 
       <!-- TRANSCRIPT -->
@@ -118,8 +130,8 @@
           <h2><svg class="ic"><use href="#i-chat"/></svg>Conversation</h2>
           <button id="btn-clear-transcript" class="ghost"><svg class="ic"><use href="#i-trash"/></svg>Clear</button>
         </div>
-        <div id="transcript" class="transcript">
-          <div class="bubble system">Sign at the camera — letters lock after a steady hold, a pause sends the word. On the right, type or speak and the interpreter signs back.</div>
+        <div id="transcript" class="transcript" role="log" aria-label="Conversation">
+          <div id="empty-chat" class="bubble system">Try Hello under Quick replies, then choose a Quick sign. No camera or microphone needed.</div>
         </div>
       </section>
     </main>

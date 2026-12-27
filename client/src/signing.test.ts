@@ -16,6 +16,10 @@ describe('signing messages', () => {
     expect(signWords('THANK-YOU')).toEqual(['THANK-YOU']);
   });
 
+  it('keeps dotted initials together without joining sentences', () => {
+    expect(signWords('I.L.Y. Hello.Yes')).toEqual(['ILY', 'HELLO', 'YES']);
+  });
+
   it('plays overlapping replies once in order, skipping text-only messages', () => {
     const { queue, count, signText } = setup();
     queue.enqueue('Hello');

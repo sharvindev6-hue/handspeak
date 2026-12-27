@@ -1,7 +1,8 @@
 import type { Avatar, AvatarEvents } from './avatar';
 
 export function signWords(text: string): string[] {
-  return text.toUpperCase().replace(/['’]/g, '').replace(/[^A-Z]+/g, ' ')
+  return text.toUpperCase().replace(/\b[A-Z](?:\.[A-Z])+\b/g, initials => initials.replaceAll('.', ''))
+    .replace(/['’]/g, '').replace(/[^A-Z]+/g, ' ')
     .replace(/\bTHANK YOU\b/g, 'THANK-YOU').split(' ').filter(Boolean);
 }
 

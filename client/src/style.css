@@ -121,7 +121,7 @@ main {
 }
 #view-studio { grid-template-columns: 1fr; }
 .channel-head { display: flex; align-items: baseline; gap: 9px; margin: 0 2px 10px; }
-.channel-head h2 { margin: 0; font-family: var(--font-display); font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.channel-head h2 { margin: 0; flex: none; font-family: var(--font-display); font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .ch-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 .ch-dot.sign { background: var(--signal); }
 .ch-dot.voice { background: var(--voice); }
@@ -320,7 +320,10 @@ main {
 }
 .send:hover { filter: brightness(1.07); transform: translateY(-1px); }
 .send:active { transform: scale(.95); }
-.quick-words { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.reply-head { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 6px; min-height: 30px; }
+.reply-head h3 { margin: 0; font: 600 14px var(--font-display); }
+#composer-feedback:not(:empty) { color: var(--voice); font-size: 13px; margin-top: 8px; overflow-wrap: anywhere; }
+.quick-words { display: flex; gap: 6px; flex-wrap: wrap; }
 .quick-words button {
   border: 1px solid var(--line); background: transparent;
   color: var(--slate); font-family: var(--font-body); font-size: 12px; font-weight: 500;
@@ -329,6 +332,10 @@ main {
 }
 .quick-words button:hover { color: var(--voice); border-color: var(--voice-line); background: var(--voice-dim); }
 .quick-words button:active { transform: scale(.96); }
+.quick-words button { min-height: 36px; color: var(--paper); }
+.vp-actions button:disabled { opacity: .45; cursor: default; }
+.replies button, #btn-voice.active { color: var(--signal); background: var(--signal-dim); border-color: var(--signal-line); }
+.replies button:hover { color: var(--ground-2); background: var(--signal); }
 
 /* ---------- transcript ---------- */
 .transcript-section { grid-column: 1 / -1; margin-top: 2px; }
@@ -362,7 +369,7 @@ main {
   background: var(--surface);
 }
 .bubble .ic { width: 15px; height: 15px; margin-top: 2px; }
-.bubble .b-text { min-width: 0; }
+.bubble .b-text { min-width: 0; overflow-wrap: anywhere; }
 .bubble.sign { align-self: flex-start; background: var(--signal-dim); border-color: var(--signal-line); }
 .bubble.sign .ic { color: var(--signal); }
 .bubble.voice { align-self: flex-end; background: var(--voice-dim); border-color: var(--voice-line); }
@@ -420,12 +427,15 @@ main {
 
 /* ---------- responsive ---------- */
 @media (max-width: 1020px) {
-  main { grid-template-columns: 1fr; }
+  main { grid-template-columns: minmax(0, 1fr); }
   .brand-sub { display: none; }
   .viewport, .robot-stage { min-height: 320px; }
 }
 @media (max-width: 560px) {
-  .topbar { padding: 0 14px; gap: 10px; }
+  .topbar { padding: 10px 14px; gap: 10px; height: auto; flex-wrap: wrap; }
+  .brand { flex: none; }
+  .tab { padding: 7px 10px; }
+  .channel-head { flex-wrap: wrap; gap: 4px 10px; }
   main { padding: 14px; gap: 14px; }
   .vp-hud { flex-wrap: wrap; gap: 10px; padding: 10px 12px; }
   .hud-letter { width: 64px; height: 64px; }

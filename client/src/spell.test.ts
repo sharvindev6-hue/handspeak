@@ -7,6 +7,16 @@ const pred = (letter: string, conf: number): Prediction => ({
 });
 
 describe('Speller', () => {
+  it('keeps the draft but forgets partial holds across source changes', () => {
+    const s = new Speller();
+    s.commitLetter('H');
+    for (let i = 0; i < 6; i++) s.feed(pred('I', 0.95), 100);
+    s.resetTracking();
+    expect(s.state).toMatchObject({ candidate: null, word: 'H', lockProgress: 0 });
+    s.feed(pred('I', 0.95), 100);
+    expect(s.state.word).toBe('H');
+  });
+
   it('commits a letter after a steady hold', () => {
     const letters: string[] = [];
     const s = new Speller({ onLetter: l => letters.push(l) });

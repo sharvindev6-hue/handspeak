@@ -39,9 +39,14 @@ export class Speller {
   constructor(private events: SpellEvents = {}) {}
 
   reset() {
+    this.word = '';
+    this.resetTracking();
+  }
+
+  resetTracking() {
     this.recent = []; this.holdMs = 0; this.gapMs = 0; this.cooldown = 0;
-    this.word = ''; this.lastCandidate = null;
-    this.state = { candidate: null, conf: 0, lockProgress: 0, word: '', gapProgress: 0, top2: [] };
+    this.lastCandidate = null;
+    this.state = { candidate: null, conf: 0, lockProgress: 0, word: this.word, gapProgress: 0, top2: [] };
   }
 
   clearWord() { this.word = ''; this.state.word = ''; }
